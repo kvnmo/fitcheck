@@ -49,6 +49,7 @@
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]": "YES",
         "INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]": "YES",
         "INFOPLIST_KEY_NSHealthShareUsageDescription": "FitCheck Today reads your weight, body measurements, food, activity and workouts from Apple Health to build your daily report. It stays on your device.",
+        "INFOPLIST_KEY_NSHealthUpdateUsageDescription": "FitCheck Today does not save anything to Apple Health. It only reads from it.",
         "INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphonesimulator*]": "YES",
         "INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphoneos*]": "YES",
         "INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphonesimulator*]": "YES",

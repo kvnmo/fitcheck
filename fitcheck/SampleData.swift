@@ -159,45 +159,45 @@ struct BodySegment: Identifiable {
 
 // MARK: - Sample data
 
-/// Stand-in data matching the design until Apple Health, Hevy, Renpho and
-/// DEXA imports are wired up.
+/// A made-up but self-consistent person, used until Apple Health, Hevy, Renpho
+/// and DEXA imports are wired up. The numbers differ from the design mock-ups.
 enum SampleData {
     // Profile and goals
-    static let startWeight = 80.0
-    static let goalWeight = 72.0
-    static let goalBodyFat = 16.0
-    static let heightCm = 171.0
-    static let weekdayLimit = 1650
-    static let weekendLimit = 1950
+    static let startWeight = 84.0
+    static let goalWeight = 76.0
+    static let goalBodyFat = 15.0
+    static let heightCm = 178.0
+    static let weekdayLimit = 1800
+    static let weekendLimit = 2100
     static let proteinTarget = 150
 
     static let todayLabel = "Thu Dec 3"
     static let weekLabel = "Nov 29 – Dec 5"
     static let scaleDateLabel = "Dec 2"
 
-    static let body = BodyComposition(weight: 77.3, bone: 4.2, muscle: 55.0, heightCm: heightCm)
+    static let body = BodyComposition(weight: 79.6, bone: 3.4, muscle: 60.3, heightCm: heightCm)
     static var goalBMI: Double { BodyComposition.index(goalWeight, heightCm) }
 
-    static let changeFromLastWeek = 0.1
-    static let lastWeekWeight = 77.5
-    static let predictedWeight = 76.8
-    static let goalDateAtLimits = "Jan 20"
+    static let changeFromLastWeek = -0.3
+    static let lastWeekWeight = 80.1
+    static let predictedWeight = 79.5
+    static let goalDateAtLimits = "Jan 17"
 
     // MARK: Week
 
     static let week: [DayLog] = [
-        DayLog(id: 0, letter: "S", dayOfMonth: 29, eaten: 2034, isEstimate: true, limit: 1650,
-               exerciseMinutes: 5, steps: 2419),
-        DayLog(id: 1, letter: "M", dayOfMonth: 30, eaten: 1015, limit: 1650, weight: 77.9, bodyFat: 23.8,
-               protein: 38, carbs: 82, fat: 59, exerciseMinutes: 2, steps: 1261),
-        DayLog(id: 2, letter: "T", dayOfMonth: 1, eaten: 1374, limit: 1650, weight: 77.6, bodyFat: 23.6,
-               protein: 67, carbs: 151, fat: 57, exerciseMinutes: 92, steps: 8319),
-        DayLog(id: 3, letter: "W", dayOfMonth: 2, eaten: 2147, isEstimate: true, limit: 1650, weight: 77.3,
-               bodyFat: 23.4, steps: 1721),
-        DayLog(id: 4, letter: "T", dayOfMonth: 3, eaten: 1230, limit: 1650,
-               protein: 37, carbs: 93, fat: 81, exerciseMinutes: 2, steps: 2060, isToday: true),
-        DayLog(id: 5, letter: "F", dayOfMonth: 4, limit: 1950),
-        DayLog(id: 6, letter: "S", dayOfMonth: 5, limit: 1950),
+        DayLog(id: 0, letter: "S", dayOfMonth: 29, eaten: 1917, limit: 1800, weight: 80.0, bodyFat: 20.4,
+               protein: 128, carbs: 205, fat: 65, exerciseMinutes: 24, steps: 6240),
+        DayLog(id: 1, letter: "M", dayOfMonth: 30, eaten: 1640, limit: 1800, weight: 79.9, bodyFat: 20.3,
+               protein: 142, carbs: 160, fat: 48, exerciseMinutes: 58, steps: 8410),
+        DayLog(id: 2, letter: "T", dayOfMonth: 1, eaten: 1713, limit: 1800, weight: 79.8, bodyFat: 20.2,
+               protein: 150, carbs: 168, fat: 49, exerciseMinutes: 12, steps: 7150),
+        DayLog(id: 3, letter: "W", dayOfMonth: 2, eaten: 1989, limit: 1800, weight: 79.6, bodyFat: 20.0,
+               protein: 136, carbs: 215, fat: 65, exerciseMinutes: 64, steps: 9320),
+        DayLog(id: 4, letter: "T", dayOfMonth: 3, eaten: 1421, limit: 1800,
+               protein: 118, carbs: 136, fat: 45, exerciseMinutes: 35, steps: 5480, isToday: true),
+        DayLog(id: 5, letter: "F", dayOfMonth: 4, limit: 2100),
+        DayLog(id: 6, letter: "S", dayOfMonth: 5, limit: 2100),
     ]
 
     static var today: DayLog { week.first(where: \.isToday) ?? week[0] }
@@ -225,75 +225,80 @@ enum SampleData {
     static let historyLabels = ["Feb 18", "Jul", "Dec 2"]
 
     static let weightHistory: [SeriesPoint] = [
-        .init(0.0000, 79.24), .init(0.0209, 79.54), .init(0.0453, 78.75), .init(0.0665, 78.88), .init(0.0944, 78.75),
-        .init(0.1188, 79.89), .init(0.1397, 78.66), .init(0.1644, 79.08), .init(0.1924, 78.37), .init(0.2168, 77.77),
-        .init(0.2376, 78.05), .init(0.2553, 78.88), .init(0.3426, 79.94), .init(0.3600, 80.20), .init(0.3915, 80.50),
-        .init(0.4091, 80.35), .init(0.4894, 80.70), .init(0.5106, 80.38), .init(0.5315, 80.08), .init(0.5594, 79.74),
-        .init(0.5838, 79.44), .init(0.6082, 78.95), .init(0.6224, 79.22), .init(0.6853, 79.62), .init(0.7062, 79.44),
-        .init(0.7309, 79.45), .init(0.7518, 78.91), .init(0.7797, 77.55), .init(0.8041, 76.65), .init(0.8285, 76.54),
-        .init(0.8532, 76.15), .init(0.8776, 76.47), .init(0.9021, 75.83), .init(0.9229, 76.20), .init(0.9544, 76.91),
-        .init(0.9685, 77.56), .init(0.9929, 77.92), .init(0.9965, 77.62), .init(1.0000, 77.30),
+        .init(0.0000, 84.00), .init(0.0209, 83.91), .init(0.0453, 83.74), .init(0.0665, 83.70), .init(0.0944, 83.27),
+        .init(0.1188, 83.54), .init(0.1397, 83.44), .init(0.1644, 83.19), .init(0.1924, 83.25), .init(0.2168, 82.78),
+        .init(0.2376, 82.92), .init(0.2553, 83.09), .init(0.3426, 83.44), .init(0.3600, 83.78), .init(0.3915, 83.64),
+        .init(0.4091, 83.69), .init(0.4894, 84.44), .init(0.5106, 84.15), .init(0.5315, 84.30), .init(0.5594, 84.03),
+        .init(0.5838, 83.61), .init(0.6082, 83.79), .init(0.6224, 83.54), .init(0.6853, 83.33), .init(0.7062, 83.25),
+        .init(0.7309, 82.62), .init(0.7518, 82.66), .init(0.7797, 82.34), .init(0.8041, 82.09), .init(0.8285, 82.12),
+        .init(0.8532, 81.45), .init(0.8776, 81.23), .init(0.9021, 80.95), .init(0.9229, 80.56), .init(0.9544, 80.61),
+        .init(0.9685, 80.20), .init(0.9929, 79.90), .init(0.9965, 79.80), .init(1.0000, 79.60),
     ]
 
     static let leanHistory: [SeriesPoint] = [
-        .init(0.0000, 62.12), .init(0.0209, 61.54), .init(0.0453, 60.85), .init(0.0665, 60.92), .init(0.0944, 61.26),
-        .init(0.1188, 63.50), .init(0.1397, 61.53), .init(0.1644, 61.16), .init(0.1924, 61.17), .init(0.2168, 60.79),
-        .init(0.2376, 61.11), .init(0.2553, 62.93), .init(0.3426, 61.97), .init(0.3600, 61.43), .init(0.3915, 61.58),
-        .init(0.4091, 61.49), .init(0.4894, 61.12), .init(0.5106, 61.07), .init(0.5315, 61.33), .init(0.5594, 60.92),
-        .init(0.5838, 60.97), .init(0.6082, 60.89), .init(0.6224, 61.54), .init(0.6853, 60.99), .init(0.7062, 61.06),
-        .init(0.7309, 60.99), .init(0.7518, 60.63), .init(0.7797, 60.94), .init(0.8041, 61.33), .init(0.8285, 60.92),
-        .init(0.8532, 60.52), .init(0.8776, 60.99), .init(0.9021, 61.24), .init(0.9229, 61.17), .init(0.9544, 61.81),
-        .init(0.9929, 59.25), .init(0.9965, 59.25), .init(1.0000, 59.15),
+        .init(0.0000, 64.23), .init(0.0209, 64.28), .init(0.0453, 64.24), .init(0.0665, 64.03), .init(0.0944, 64.48),
+        .init(0.1188, 64.28), .init(0.1397, 64.19), .init(0.1644, 64.27), .init(0.1924, 63.90), .init(0.2168, 64.25),
+        .init(0.2376, 64.29), .init(0.2553, 64.11), .init(0.3426, 64.26), .init(0.3600, 63.85), .init(0.3915, 63.97),
+        .init(0.4091, 64.21), .init(0.4894, 63.95), .init(0.5106, 64.21), .init(0.5315, 63.90), .init(0.5594, 63.75),
+        .init(0.5838, 64.07), .init(0.6082, 63.85), .init(0.6224, 64.10), .init(0.6853, 63.99), .init(0.7062, 63.62),
+        .init(0.7309, 63.92), .init(0.7518, 63.76), .init(0.7797, 63.89), .init(0.8041, 64.07), .init(0.8285, 63.61),
+        .init(0.8532, 63.79), .init(0.8776, 63.70), .init(0.9021, 63.67), .init(0.9229, 64.05), .init(0.9544, 63.66),
+        .init(0.9929, 63.75), .init(0.9965, 63.72), .init(1.0000, 63.70),
     ]
 
     /// Weekly averages for the last twelve weeks, oldest first.
-    static let weeklyAverages: [Double] = [79.4, 78.9, 77.5, 76.6, 76.5, 76.1, 76.4, 75.8, 76.2, 76.9, 77.5, 77.6]
+    static let weeklyAverages: [Double] = [82.6, 82.3, 82.1, 81.6, 81.4, 81.5, 81.0, 80.8, 80.6, 80.3, 80.1, 79.8]
     static let weeklyAverageLabels: [(index: Int, text: String)] = [(0, "Sep 13"), (3, "Oct 4"), (7, "Nov 1"), (11, "this week")]
 
     // MARK: Forecast (x: days from Dec 1)
 
     static let forecastOriginLabel = "Dec 1"
     static let forecastOrigin = DateComponents(calendar: .init(identifier: .gregorian), year: 2026, month: 12, day: 1).date ?? .now
-    static let forecastStartWeight = 77.35
+    static let forecastStartWeight = 79.7
 
     static let weighIns: [SeriesPoint] = [
-        .init(-41, 76.10), .init(-40, 76.30), .init(-39, 75.35), .init(-38, 75.85), .init(-37, 75.90), .init(-36, 76.80),
-        .init(-35, 76.45), .init(-34, 75.55), .init(-33, 77.10), .init(-32, 76.50), .init(-31, 76.60), .init(-30, 76.40),
-        .init(-29, 76.35), .init(-28, 75.95), .init(-27, 75.35), .init(-26, 75.40), .init(-25, 75.30), .init(-24, 75.75),
-        .init(-23, 76.10), .init(-22, 76.65), .init(-21, 76.10), .init(-20, 75.90), .init(-19, 76.00), .init(-18, 76.65),
-        .init(-17, 77.48), .init(-15, 77.70), .init(-14, 77.95), .init(-13, 77.10), .init(-12, 76.25), .init(-11, 76.20),
-        .init(-10, 76.75), .init(-8, 77.50), .init(-1, 77.85), .init(0, 77.55),
+        .init(-41, 81.35), .init(-40, 81.05), .init(-39, 81.50), .init(-38, 81.20), .init(-37, 80.80), .init(-36, 81.15),
+        .init(-35, 80.80), .init(-34, 81.15), .init(-32, 81.20), .init(-31, 80.65), .init(-30, 80.90), .init(-29, 80.60),
+        .init(-28, 80.70), .init(-27, 81.15), .init(-25, 80.55), .init(-24, 80.70), .init(-23, 80.50), .init(-22, 80.25),
+        .init(-21, 80.85), .init(-20, 80.50), .init(-19, 80.50), .init(-18, 80.50), .init(-17, 79.95), .init(-15, 80.45),
+        .init(-14, 80.40), .init(-13, 80.20), .init(-12, 80.45), .init(-11, 79.80), .init(-10, 80.05), .init(-8, 80.20),
+        .init(-7, 79.95), .init(-6, 80.30), .init(-4, 79.95), .init(-3, 80.25), .init(-2, 80.00), .init(-1, 79.90),
+        .init(0, 79.80),
     ]
 
     /// Six-week trend through the weigh-ins: weight at day -41 and day 0.
-    static let trend = (start: 75.77, end: 77.20)
+    static let trend = (start: 81.25, end: 79.75)
     static var trendPerWeek: Double { (trend.end - trend.start) / 41 * 7 }
 
     static let forecastPaths: [ForecastPath] = [
-        ForecastPath(id: "limits every day", ratePerWeek: -0.75),
-        ForecastPath(id: "75 % of deficit goal", ratePerWeek: -0.5625),
-        ForecastPath(id: "50 % of deficit goal", ratePerWeek: -0.375),
+        ForecastPath(id: "limits every day", ratePerWeek: -0.55),
+        ForecastPath(id: "75 % of deficit goal", ratePerWeek: -0.4125),
+        ForecastPath(id: "50 % of deficit goal", ratePerWeek: -0.275),
     ]
 
     // MARK: Week by week
 
     static let weeksLabel = "Nov 1 – Dec 5"
     static let recentWeeks: [PeriodSummary] = [
-        PeriodSummary(id: "Nov 1", weight: 75.8, lean: 61.27, bodyFat: 19.0, limit: 1736),
-        PeriodSummary(id: "8", weight: 76.2, lean: 61.21, bodyFat: 19.5, limit: 1736),
-        PeriodSummary(id: "15", weight: 76.9, lean: 61.87, bodyFat: 19.4, limit: 1736),
-        PeriodSummary(id: "22", weight: 77.5, limit: 1736),
-        PeriodSummary(id: "29", weight: 77.6, lean: 59.22, bodyFat: 23.6, intake: 1560, limit: 1650, delta: -450,
-                      protein: 47, carbs: 109, fat: 66, exerciseMinutes: 101, steps: 3156),
+        PeriodSummary(id: "Nov 1", weight: 80.8, lean: 63.9, bodyFat: 20.9, intake: 1850, limit: 1886, delta: -252,
+                      protein: 131, carbs: 198, fat: 62, exerciseMinutes: 185, steps: 7420),
+        PeriodSummary(id: "8", weight: 80.6, lean: 63.8, bodyFat: 20.8, intake: 1840, limit: 1886, delta: -322,
+                      protein: 138, carbs: 182, fat: 58, exerciseMinutes: 210, steps: 8010),
+        PeriodSummary(id: "15", weight: 80.3, lean: 63.8, bodyFat: 20.5, intake: 1925, limit: 1886, delta: 273,
+                      protein: 127, carbs: 210, fat: 66, exerciseMinutes: 150, steps: 6890),
+        PeriodSummary(id: "22", weight: 80.1, lean: 63.7, bodyFat: 20.5, intake: 1830, limit: 1886, delta: -392,
+                      protein: 135, carbs: 190, fat: 60, exerciseMinutes: 195, steps: 7630),
+        PeriodSummary(id: "29", weight: 79.8, lean: 63.7, bodyFat: 20.2, intake: 1736, limit: 1886, delta: -320,
+                      protein: 135, carbs: 177, fat: 54, exerciseMinutes: 193, steps: 7320),
     ]
-    static let recentWeeksAverage = PeriodSummary(id: "Avg", weight: 76.5, bodyFat: 19.9, intake: 1560, limit: 1736, delta: -450,
-                                                  protein: 47, carbs: 109, fat: 66, exerciseMinutes: 101, steps: 3156)
+    static let recentWeeksAverage = PeriodSummary(id: "Avg", weight: 80.3, bodyFat: 20.6, intake: 1836, limit: 1886, delta: -203,
+                                                  protein: 133, carbs: 191, fat: 60, exerciseMinutes: 187, steps: 7454)
 
     // MARK: Training
 
-    static let sessionsThisMonth = (count: 9, month: "Nov")
+    static let sessionsThisMonth = (count: 12, month: "Nov")
     static let weeklySessions: [(label: String, count: Int, isCurrent: Bool)] = [
-        ("O25", 3, false), ("N1", 3, false), ("8", 2, false), ("15", 3, false), ("22", 1, false), ("29", 0, true),
+        ("O25", 3, false), ("N1", 3, false), ("8", 3, false), ("15", 2, false), ("22", 3, false), ("29", 2, true),
     ]
     static var sessionsThisWeek: Int { weeklySessions.last?.count ?? 0 }
     static var exerciseMinutesThisWeek: Int { week.compactMap(\.exerciseMinutes).reduce(0, +) }
@@ -326,16 +331,16 @@ enum SampleData {
     // MARK: Body
 
     static let bodyStats: [(value: String, label: String)] = [
-        ("35.2 kg", "skeletal muscle"), ("59.2 %", "body water"), ("5", "visceral fat"),
-        ("1,708 kcal", "BMR"), ("24", "metabolic age"), ("0.76", "waist-to-hip"),
+        ("36.1 kg", "skeletal muscle"), ("58.4 %", "body water"), ("7", "visceral fat"),
+        ("1,745 kcal", "BMR"), ("31", "metabolic age"), ("0.86", "waist-to-hip"),
     ]
 
-    static let segmentsDateLabel = "scale · Feb"
+    static let segmentsDateLabel = "scale · Dec 2"
     static let segments: [BodySegment] = [
-        BodySegment(id: "L arm", fatKg: 0.96, fatPosition: 0.30, muscleKg: 3.55, musclePosition: 0.36),
-        BodySegment(id: "R arm", fatKg: 0.96, fatPosition: 0.30, muscleKg: 3.55, musclePosition: 0.36),
-        BodySegment(id: "Trunk", fatKg: 9.06, fatPosition: 0.82, muscleKg: 27.35, musclePosition: 0.72),
-        BodySegment(id: "L leg", fatKg: 2.64, fatPosition: 0.52, muscleKg: 10.3, musclePosition: 0.60),
-        BodySegment(id: "R leg", fatKg: 2.64, fatPosition: 0.52, muscleKg: 10.3, musclePosition: 0.60),
+        BodySegment(id: "L arm", fatKg: 0.92, fatPosition: 0.38, muscleKg: 3.62, musclePosition: 0.55),
+        BodySegment(id: "R arm", fatKg: 0.9, fatPosition: 0.37, muscleKg: 3.7, musclePosition: 0.58),
+        BodySegment(id: "Trunk", fatKg: 8.4, fatPosition: 0.70, muscleKg: 28.6, musclePosition: 0.62),
+        BodySegment(id: "L leg", fatKg: 2.52, fatPosition: 0.48, muscleKg: 10.35, musclePosition: 0.64),
+        BodySegment(id: "R leg", fatKg: 2.5, fatPosition: 0.47, muscleKg: 10.45, musclePosition: 0.66),
     ]
 }

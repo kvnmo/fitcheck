@@ -133,7 +133,12 @@ struct WeightAreaChart: View {
                 let p = weightLine[index]
                 let text = Format.one(weight[index].y)
                 if lowestBelow && index == lowest {
-                    context.label(text, at: CGPoint(x: p.x, y: p.y + 13))
+                    // At the right edge a centred label would run off the plot.
+                    if index == weight.count - 1 {
+                        context.label(text, at: CGPoint(x: p.x + 3, y: p.y + 1), anchor: .topTrailing)
+                    } else {
+                        context.label(text, at: CGPoint(x: p.x, y: p.y + 13))
+                    }
                 } else if !columns && index == 0 {
                     context.label(text, at: CGPoint(x: p.x - 1, y: p.y - 8), anchor: .bottomLeading)
                 } else if !columns && index == weight.count - 1 {

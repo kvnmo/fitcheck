@@ -141,6 +141,10 @@ final class AppModel {
     }
 
     private func rebuild() {
+        var snapshot = snapshot
+        // Hevy is the training log when it is connected, so sessions are counted from it
+        // rather than from whatever reached Apple Health.
+        if hevyState == .connected { snapshot.strengthWorkouts = workouts.map(\.startTime) }
         var data = ReportBuilder.build(snapshot: snapshot, goals: goals)
         if !workouts.isEmpty { LiftBuilder.apply(workouts, to: &data, sex: sex) }
         self.data = data

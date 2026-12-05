@@ -191,3 +191,39 @@ extension HealthSnapshot {
     }
 }
 #endif
+
+#if DEBUG
+extension HevyWorkout {
+    /// Three made-up sessions a week for four months, slowly getting stronger. For `-demoHevy YES`.
+    nonisolated static func sample(now: Date = .now) -> [HevyWorkout] {
+        func sets(_ kg: Double, reps: Double, count: Int) -> [HevySet] {
+            [HevySet(type: "warmup", weightKg: (kg * 0.5 / 2.5).rounded() * 2.5, reps: 8)]
+                + Array(repeating: HevySet(type: "normal", weightKg: (kg / 2.5).rounded() * 2.5, reps: reps), count: count)
+        }
+        return (0..<48).map { index in
+            let daysAgo = Double(47 - index) * 7 / 3
+            let gain = Double(index) / 47
+            var exercises: [HevyExercise]
+            switch index % 3 {
+            case 0:
+                exercises = [
+                    HevyExercise(title: "Bench Press (Barbell)", sets: sets(70 + 7.5 * gain, reps: 5, count: 3)),
+                    HevyExercise(title: "Overhead Press (Barbell)", sets: sets(42.5 + 2.5 * gain, reps: 6, count: 3)),
+                ]
+            case 1:
+                exercises = [
+                    HevyExercise(title: "Squat (Barbell)", sets: sets(95 + 12.5 * gain, reps: 5, count: 3)),
+                    HevyExercise(title: "Bent Over Row (Barbell)", sets: sets(65 + 5 * gain, reps: 8, count: 3)),
+                ]
+            default:
+                exercises = [
+                    HevyExercise(title: "Deadlift (Barbell)", sets: sets(120 + 15 * gain, reps: 5, count: 1)),
+                    HevyExercise(title: "Pull Up", sets: [HevySet(type: "normal", weightKg: nil, reps: 8)]),
+                    HevyExercise(title: "Lat Pulldown (Cable)", sets: sets(55 + 5 * gain, reps: 10, count: 3)),
+                ]
+            }
+            return HevyWorkout(id: "sample-\(index)", startTime: now.addingTimeInterval(-daysAgo * 86_400 - 3_600), exercises: exercises)
+        }
+    }
+}
+#endif

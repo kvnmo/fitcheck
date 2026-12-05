@@ -20,7 +20,9 @@ struct WorkoutView: View {
             if lifts.isEmpty {
                 ReportSection(spacing: 6) {
                     Text("Lifts").fontWeight(.semibold)
-                    EmptyNote("Apple Health records that you trained, but not what you lifted. One-rep maxes, strength levels and plans need a training log, which this version does not read yet.")
+                    EmptyNote(model.hevyState == .connected
+                        ? "No bench press, squat or deadlift in Hevy in the last three months. One-rep maxes, strength levels and plans appear once one is logged."
+                        : "Apple Health records that you trained, but not what you lifted. Connect Hevy in Settings to see one-rep maxes, strength levels and plans.")
                 }
             } else {
                 ForEach(lifts) { liftSection($0) }

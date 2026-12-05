@@ -17,3 +17,8 @@ fastlane/README.md
 
 # Old App Store screenshots; regenerate from the demo data before committing any
 /screenshots/
+
+# Cloudflare Worker
+node_modules/
+.wrangler/
+.dev.vars

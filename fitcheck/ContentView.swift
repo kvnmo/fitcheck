@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Screens reached by pushing onto a tab's stack.
 enum Route: Hashable {
-    case settings, profile, integrations, setup
+    case settings, profile, integrations, hevy, setup
     case plan(liftID: String)
 }
 
@@ -67,6 +67,7 @@ private extension View {
             case .settings: SettingsView().hidesTabBar()
             case .profile: ProfileView().hidesTabBar()
             case .integrations: IntegrationsView().hidesTabBar()
+            case .hevy: HevyView().hidesTabBar()
             case .setup: SetupView(onContinue: onSetupDone).hidesTabBar()
             case .plan(let liftID): PlanView(liftID: liftID)
             }

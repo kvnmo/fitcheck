@@ -7,7 +7,7 @@ import Security
 /// filled in, the Hevy screens say the connection is not available.
 nonisolated enum HevyConfig {
     /// For example "https://fitcheck-hevy.example.workers.dev". Set after the Worker is deployed.
-    private static let workerAddress = ""
+    private static let workerAddress = "https://fitcheck-hevy.kmo.workers.dev"
     /// The scheme the Worker sends the sign-in result back on.
     static let callbackScheme = "fitcheck"
 

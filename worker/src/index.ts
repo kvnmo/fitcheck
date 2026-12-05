@@ -27,6 +27,8 @@ export default {
     const url = new URL(request.url);
     const route = `${request.method} ${url.pathname}`;
     try {
+      // Set with `wrangler secret put`; without them nothing here can work.
+      if (!env.HEVY_CLIENT_ID || !env.HEVY_CLIENT_SECRET) throw new HttpError(503, "not_configured");
       switch (route) {
         case "GET /oauth/start":
           return await startSignIn(url, env);

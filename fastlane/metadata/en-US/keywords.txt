@@ -1,0 +1,1 @@
+weight,calories,cut,deficit,macros,body fat,DEXA,forecast,lifting,1RM,strength,trend,scale,diet

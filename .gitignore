@@ -4,3 +4,13 @@ DerivedData/
 build/
 *.xcarchive
 *.ipa
+
+# Secrets and fastlane working files
+*.p8
+.env
+.env.*
+fastlane/.env*
+fastlane/api_key*.json
+fastlane/upload/
+fastlane/report.xml
+fastlane/README.md

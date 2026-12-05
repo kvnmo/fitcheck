@@ -1,0 +1,116 @@
+# Lanes for the App Store listing:
+#   fastlane ios screenshots   uploads ../screenshots
+#   fastlane ios metadata      uploads the text in fastlane/metadata
+# Neither uploads a build or submits anything for review.
+#
+# The API key never lives in this repo. Before running, set:
+#   ASC_KEY_ID     the key's ID (10 characters)
+#   ASC_ISSUER_ID  the issuer ID shown above the keys list
+#   ASC_KEY_PATH   path to the downloaded AuthKey_XXXXXXXXXX.p8
+# fastlane/.env is git-ignored and is loaded automatically if you prefer a file.
+
+# The listing text has non-ASCII characters; fastlane needs a UTF-8 locale to read it.
+ENV["LC_ALL"] ||= "en_US.UTF-8"
+ENV["LANG"] ||= "en_US.UTF-8"
+Encoding.default_external = Encoding::UTF_8
+
+default_platform(:ios)
+
+# Folders in ../screenshots to upload. The 6.3" set is left out: App Store
+# Connect scales the 6.9" set down for smaller iPhones.
+SCREENSHOT_SETS = %w[iphone-6.9 ipad-13].freeze
+
+# Reads the App Store Connect API key from the environment.
+def asc_api_key
+  %w[ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_PATH].each do |name|
+    UI.user_error!("Set #{name} first (see the top of fastlane/Fastfile)") if ENV[name].to_s.empty?
+  end
+  app_store_connect_api_key(
+    key_id: ENV["ASC_KEY_ID"],
+    issuer_id: ENV["ASC_ISSUER_ID"],
+    key_filepath: File.expand_path(ENV["ASC_KEY_PATH"])
+  )
+end
+
+platform :ios do
+  desc "Upload screenshots only (no binary, no metadata, no submission)"
+  lane :screenshots do
+    api_key = asc_api_key
+
+    # deliver wants <locale>/<files>, so stage a flat copy per run.
+    staging = File.expand_path("upload/en-US", __dir__)
+    FileUtils.rm_rf(File.dirname(staging))
+    FileUtils.mkdir_p(staging)
+    SCREENSHOT_SETS.each do |set|
+      Dir[File.expand_path("../screenshots/#{set}/*.png", __dir__)].sort.each do |file|
+        FileUtils.cp(file, File.join(staging, "#{set}-#{File.basename(file)}"))
+      end
+    end
+
+    deliver(
+      api_key: api_key,
+      app_identifier: "moe.kvn.fitcheck",
+      screenshots_path: File.dirname(staging),
+      overwrite_screenshots: true,
+      skip_binary_upload: true,
+      skip_metadata: true,
+      submit_for_review: false,
+      run_precheck_before_submit: false,
+      force: true
+    )
+  end
+
+  desc "Upload listing text only (name, subtitle, description, keywords, URLs)"
+  lane :metadata do
+    # Upload a staged copy that leaves out any field still holding an [EDIT ...] note,
+    # so a placeholder can never reach the listing.
+    source = File.expand_path("metadata", __dir__)
+    metadata_path = File.expand_path("upload/metadata", __dir__)
+    FileUtils.rm_rf(metadata_path)
+    Dir[File.join(source, "**/*.txt")].each do |file|
+      if File.read(file).include?("[EDIT")
+        UI.important("Skipping #{file.sub(source + '/', '')}: still has an [EDIT ...] note")
+        next
+      end
+      target = File.join(metadata_path, file.sub(source + "/", ""))
+      FileUtils.mkdir_p(File.dirname(target))
+      FileUtils.cp(file, target)
+    end
+
+    begin
+      deliver(
+        api_key: asc_api_key,
+        app_identifier: "moe.kvn.fitcheck",
+        metadata_path: metadata_path,
+        skip_screenshots: true,
+        skip_binary_upload: true,
+        submit_for_review: false,
+        run_precheck_before_submit: false,
+        force: true
+      )
+    rescue RuntimeError => e
+      # fastlane bug on a first version: after the text is saved it looks up review
+      # details that don't exist yet and fails with "No data". The text is already in.
+      raise unless e.message == "No data"
+      UI.important("Ignoring fastlane's 'No data' error: no App Review details exist yet (fastlane issue 20538)")
+    end
+  end
+
+  desc "Print what the App Store Connect draft currently holds (read-only)"
+  lane :listing do
+    Spaceship::ConnectAPI.token = Spaceship::ConnectAPI::Token.create(**asc_api_key.slice(:key_id, :issuer_id, :key, :is_key_content_base64, :duration, :in_house))
+    app = Spaceship::ConnectAPI::App.find("moe.kvn.fitcheck")
+    version = app.get_edit_app_store_version(platform: Spaceship::ConnectAPI::Platform::IOS)
+    UI.message("Version #{version.version_string} (#{version.app_store_state})")
+    app.fetch_edit_app_info.get_app_info_localizations.each do |l|
+      UI.message("[#{l.locale}] name: #{l.name} | subtitle: #{l.subtitle} | privacy URL: #{l.privacy_policy_url}")
+    end
+    version.get_app_store_version_localizations.each do |l|
+      UI.message("[#{l.locale}] promo: #{l.promotional_text}")
+      UI.message("[#{l.locale}] keywords: #{l.keywords}")
+      UI.message("[#{l.locale}] description: #{l.description.to_s.length} chars | support URL: #{l.support_url}")
+      sets = l.get_app_screenshot_sets
+      UI.message("[#{l.locale}] screenshots: " + (sets.empty? ? "none" : sets.map { |s| "#{s.screenshot_display_type} x#{(s.app_screenshots || []).count}" }.join(", ")))
+    end
+  end
+end

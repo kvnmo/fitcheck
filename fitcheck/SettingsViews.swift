@@ -1,3 +1,4 @@
+import AuthenticationServices
 import SwiftUI
 
 /// Header over a plain column of form blocks.
@@ -58,6 +59,8 @@ struct SettingsView: View {
             FormBlock {
                 OutlinedGroup {
                     RouteRow(route: .integrations, row: DetailRow(title: "Apple Health", showsChevron: true))
+                    RouteRow(route: .hevy, row: DetailRow(
+                        title: "Hevy", value: model.hevyState == .connected ? "Connected" : "", showsChevron: true))
                 }
             }
         }
@@ -225,7 +228,7 @@ struct IntegrationsView: View {
                 }
             }
             FormBlock {
-                Text("Nothing is written to Apple Health and nothing leaves this device. To change what is shared, open the Health app, tap your picture, then Apps › Fitcheck.")
+                Text("Nothing is written to Apple Health, and what is read from it stays on this device. To change what is shared, open the Health app, tap your picture, then Apps › Fitcheck.")
                     .font(.caption11)
                     .foregroundStyle(Theme.secondary)
                     .lineLimit(nil)
@@ -233,6 +236,75 @@ struct IntegrationsView: View {
                     .padding(.horizontal, 4)
             }
         }
+    }
+}
+
+// MARK: - Hevy
+
+struct HevyView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.webAuthenticationSession) private var webAuthenticationSession
+
+    private var status: String {
+        switch model.hevyState {
+        case .unavailable: "Not available"
+        case .disconnected: "Not connected"
+        case .connecting: "Connecting…"
+        case .connected: model.hevySyncing ? "Syncing…" : "Connected"
+        }
+    }
+
+    var body: some View {
+        FormScreen(title: "Hevy") {
+            FormBlock {
+                OutlinedGroup {
+                    DetailRow(title: "Status", value: status, bold: true)
+                    if model.hevyState == .connected {
+                        if let username = model.hevyUsername, !username.isEmpty {
+                            DetailRow(title: "Account", value: username)
+                        }
+                        DetailRow(title: "Workouts", value: "\(model.hevyWorkoutCount) in the last \(HevyStore.historyDays) days")
+                    }
+                }
+            }
+            if let problem = model.hevyProblem {
+                FormBlock(topPadding: 12) { note(problem) }
+            }
+            switch model.hevyState {
+            case .disconnected, .connecting:
+                FormBlock(topPadding: 12) {
+                    Button("Connect Hevy") { Task { await model.connectHevy(using: webAuthenticationSession) } }
+                        .buttonStyle(FilledButtonStyle())
+                        .disabled(model.hevyState == .connecting)
+                }
+            case .connected:
+                FormBlock(topPadding: 12) {
+                    Button("Disconnect") { Task { await model.disconnectHevy() } }.buttonStyle(FilledButtonStyle())
+                }
+            case .unavailable:
+                EmptyView()
+            }
+            FormBlock(label: "What is read") {
+                OutlinedGroup {
+                    DetailRow(title: "Workouts", value: "date · exercises · sets")
+                    DetailRow(title: "Sets", value: "weight · reps · set type")
+                }
+            }
+            FormBlock {
+                note(model.hevyState == .unavailable
+                    ? "This build is not set up to connect to Hevy yet."
+                    : "You sign in on Hevy's own page. The sign-in is kept on Fitcheck's server so it can fetch your workouts; the workouts are stored only on this device. Disconnecting deletes both. Nothing is written to Hevy.")
+            }
+        }
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text)
+            .font(.caption11)
+            .foregroundStyle(Theme.secondary)
+            .lineLimit(nil)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 4)
     }
 }
 

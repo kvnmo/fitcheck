@@ -6,6 +6,9 @@ import { DurableObject } from "cloudflare:workers";
 
 export interface Env {
   SESSIONS: DurableObjectNamespace<HevySession>;
+  /** Per caller address: the routes anyone can call, then the ones that need a session. */
+  OPEN_LIMIT: RateLimit;
+  API_LIMIT: RateLimit;
   HEVY_CLIENT_ID: string;
   HEVY_CLIENT_SECRET: string;
   /** Where the app is sent after sign-in. Defaults to the app's own scheme. */
@@ -14,6 +17,7 @@ export interface Env {
   HEVY_AUTHORIZE_URL?: string;
   HEVY_TOKEN_URL?: string;
   HEVY_API_URL?: string;
+  SESSION_IDLE_MS?: string;
 }
 
 const HEVY_AUTHORIZE = "https://hevy.com/oauth/authorize";
@@ -21,6 +25,11 @@ const HEVY_TOKEN = "https://hevy.com/api/token";
 const HEVY_API = "https://api.hevyapp.com";
 const STATE_LIFETIME_MS = 10 * 60 * 1000;
 const GRANT_LIFETIME_MS = 5 * 60 * 1000;
+/// A session nobody has used for this long is deleted, tokens and all. The app
+/// syncs whenever it opens, so only an abandoned install gets this far.
+const SESSION_IDLE_MS = 90 * 24 * 60 * 60 * 1000;
+/// How often a session in use has its last-used time written down.
+const TOUCH_EVERY_MS = 24 * 60 * 60 * 1000;
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -29,6 +38,17 @@ export default {
     try {
       // Set with `wrangler secret put`; without them nothing here can work.
       if (!env.HEVY_CLIENT_ID || !env.HEVY_CLIENT_SECRET) throw new HttpError(503, "not_configured");
+      // Hevy's webhook is exempt: every user's calls come from Hevy's own addresses, and it is signed.
+      if (route !== "POST /hevy-webhook") {
+        const limiter = url.pathname.startsWith("/hevy/") || route === "DELETE /session" ? env.API_LIMIT : env.OPEN_LIMIT;
+        const caller = request.headers.get("cf-connecting-ip") ?? "unknown";
+        if (!(await limiter.limit({ key: caller })).success) {
+          return new Response(JSON.stringify({ error: "rate_limited" }), {
+            status: 429,
+            headers: { "content-type": "application/json", "retry-after": "60" },
+          });
+        }
+      }
       switch (route) {
         case "GET /oauth/start":
           return await startSignIn(url, env);
@@ -186,6 +206,8 @@ interface Stored {
   /// SHA-256 of the app's sign-in secret, until the grant is redeemed.
   challenge?: string;
   createdAt: number;
+  /// Roughly when the app last used the session; see TOUCH_EVERY_MS.
+  lastUsedAt?: number;
   /// SHA-256 of the session secret, once redeemed.
   secretHash?: string;
   accessToken: string;
@@ -206,9 +228,20 @@ export class HevySession extends DurableObject<Env> {
     await this.ctx.storage.setAlarm(Date.now() + GRANT_LIFETIME_MS);
   }
 
+  private get idleLimit(): number {
+    return Number(this.env.SESSION_IDLE_MS) || SESSION_IDLE_MS;
+  }
+
+  /// Runs when a grant should have been redeemed, and later when a session may have gone idle.
   async alarm(): Promise<void> {
     const stored = await this.ctx.storage.get<Stored>("session");
-    if (stored && !stored.secretHash) await this.ctx.storage.deleteAll();
+    if (!stored) return;
+    const idleSince = stored.lastUsedAt ?? stored.createdAt;
+    if (!stored.secretHash || Date.now() - idleSince >= this.idleLimit) {
+      await this.ctx.storage.deleteAll();
+    } else {
+      await this.ctx.storage.setAlarm(idleSince + this.idleLimit);
+    }
   }
 
   /// Returns the session secret, or null if the grant is unknown, used or expired.
@@ -224,7 +257,9 @@ export class HevySession extends DurableObject<Env> {
       ...stored,
       challenge: undefined,
       secretHash: await sha256Base64Url(secret),
+      lastUsedAt: Date.now(),
     });
+    await this.ctx.storage.setAlarm(Date.now() + this.idleLimit);
     return secret;
   }
 
@@ -258,7 +293,19 @@ export class HevySession extends DurableObject<Env> {
     if (!stored?.secretHash || !sameString(stored.secretHash, await sha256Base64Url(secret))) {
       throw new Error("unauthorized");
     }
-    return stored;
+    const now = Date.now();
+    const idleSince = stored.lastUsedAt ?? stored.createdAt;
+    if (now - idleSince >= this.idleLimit) {
+      await this.ctx.storage.deleteAll();
+      throw new Error("unauthorized");
+    }
+    if (now - idleSince < Math.min(TOUCH_EVERY_MS, this.idleLimit / 2)) return stored;
+    // Read again before writing: a token refresh may have saved new tokens meanwhile.
+    const latest = (await this.ctx.storage.get<Stored>("session")) ?? stored;
+    const touched = { ...latest, lastUsedAt: now };
+    await this.ctx.storage.put<Stored>("session", touched);
+    await this.ctx.storage.setAlarm(now + this.idleLimit);
+    return touched;
   }
 
   private refresh(stored: Stored): Promise<Stored> {

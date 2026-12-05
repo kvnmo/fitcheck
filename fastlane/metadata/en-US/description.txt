@@ -1,0 +1,23 @@
+FitCheck Today is a daily report for losing fat without losing strength. It shows your weight, calories, body composition and lifts in one place.
+
+Today
+• Weight, change since last week, and distance to goal
+• Calories against today's limit, with protein, carbs and fat
+• Predicted weight for the end of the week and the date you'd reach your goal
+
+Trends
+• Daily and weekly views of weight, intake and limit
+• A table of weight, body fat, calories, macros, exercise and steps
+• A forecast at three rates of loss
+
+Workout
+• Estimated one-rep max for bench, squat and deadlift
+• Your level for each lift, from beginner to elite, and the gap to the next one
+• Weekly rate of progress and a suggested plan
+
+Body
+• Body fat, BMI and muscle against standard ranges
+• DEXA scan or at-home scale readings
+• Fat and muscle by arm, leg and trunk
+
+FitCheck Today is not a medical device and does not give medical advice.

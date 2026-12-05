@@ -1,0 +1,19 @@
+.DS_Store
+xcuserdata/
+DerivedData/
+build/
+*.xcarchive
+*.ipa
+
+# Secrets and fastlane working files
+*.p8
+.env
+.env.*
+fastlane/.env*
+fastlane/api_key*.json
+fastlane/upload/
+fastlane/report.xml
+fastlane/README.md
+
+# Old App Store screenshots; regenerate from the demo data before committing any
+/screenshots/

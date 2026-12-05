@@ -349,10 +349,17 @@ struct CompositionBar: View {
         self.goal = goal
     }
 
-    private var full: Double { max(start, body_.weight) }
+    private var full: Double { max(start, body_.weight, goal) }
+    /// The goal is above where the user began, so the bar counts up instead of down.
+    private var gaining: Bool { goal > start }
+    private var toGain: Double { max(0, goal - body_.weight) }
+    private var gained: Double { max(0, body_.weight - start) }
     private var lost: Double { max(0, start - body_.weight) }
     private var toLose: Double { max(0, body_.weight - goal) }
     private var goalFraction: Double { goal / full }
+    /// The part of the bar the hatching is drawn over: fat when it is known, else the whole weight.
+    private var hatchBase: Double { body_.fat ?? body_.weight }
+    private var leanName: String { body_.bone == nil ? "lean" : "muscle" }
 
     var body: some View {
         VStack(spacing: 4) {
@@ -362,23 +369,27 @@ struct CompositionBar: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Text("goal \(Format.one(goal))")
                     .fixedSize()
-                    .position(x: geo.size.width * goalFraction, y: 7)
+                    .position(x: min(max(geo.size.width * goalFraction, 80), geo.size.width - 24), y: 7)
             }
             .font(.caption11)
             .foregroundStyle(Theme.secondary)
             .frame(height: 14)
 
             WeightedHStack(spacing: 2) {
-                Theme.secondary.flex(body_.bone)
-                Theme.ink.flex(body_.muscle)
+                if let bone = body_.bone { Theme.secondary.flex(bone) }
+                if let muscle = body_.muscle { Theme.ink.flex(muscle) }
                 GeometryReader { geo in
                     Theme.fillMid
                     HatchFill()
-                        .frame(width: geo.size.width * min(1, toLose / max(body_.fat, 0.001)))
+                        .frame(width: geo.size.width * min(1, toLose / max(hatchBase, 0.001)))
                         .frame(maxWidth: .infinity, alignment: .trailing)
                 }
-                .flex(body_.fat)
-                DottedOutline().flex(lost)
+                .flex(hatchBase)
+                if gaining {
+                    if toGain > 0 { DottedOutline().flex(toGain) }
+                } else if lost > 0 {
+                    DottedOutline().flex(lost)
+                }
             }
             .frame(height: 14)
             .overlay {
@@ -392,15 +403,26 @@ struct CompositionBar: View {
             .accessibilityLabel("Weight \(Format.one(body_.weight)) kilograms, from \(Format.one(start)) toward \(Format.one(goal))")
 
             HStack(spacing: 0) {
-                LegendItem(swatch: .fill(Theme.secondary), text: "bone \(Format.one(body_.bone))", gap: 4)
-                Spacer(minLength: 2)
-                LegendItem(swatch: .fill(Theme.ink), text: "muscle \(Format.one(body_.muscle))", gap: 4)
-                Spacer(minLength: 2)
-                LegendItem(swatch: .fill(Theme.fillMid), text: "fat \(Format.one(body_.fat))", gap: 4)
-                Spacer(minLength: 2)
-                LegendItem(swatch: .hatch, text: "to lose \(Format.one(toLose))", gap: 4)
-                Spacer(minLength: 2)
-                LegendItem(swatch: .dotted, text: "lost \(Format.one(lost))", gap: 4)
+                if let bone = body_.bone {
+                    LegendItem(swatch: .fill(Theme.secondary), text: "bone \(Format.one(bone))", gap: 4)
+                    Spacer(minLength: 2)
+                }
+                if let muscle = body_.muscle, let fat = body_.fat {
+                    LegendItem(swatch: .fill(Theme.ink), text: "\(leanName) \(Format.one(muscle))", gap: 4)
+                    Spacer(minLength: 2)
+                    LegendItem(swatch: .fill(Theme.fillMid), text: "fat \(Format.one(fat))", gap: 4)
+                    Spacer(minLength: 2)
+                }
+                if gaining {
+                    LegendItem(swatch: .dotted, text: "to gain \(Format.one(toGain))", gap: 4)
+                    Spacer(minLength: 2)
+                    Text("gained \(Format.one(gained))")
+                } else {
+                    LegendItem(swatch: .hatch, text: "to lose \(Format.one(toLose))", gap: 4)
+                    Spacer(minLength: 2)
+                    LegendItem(swatch: .dotted, text: "lost \(Format.one(lost))", gap: 4)
+                }
+                if body_.lean == nil { Spacer() }
             }
             .font(.caption11)
             .minimumScaleFactor(0.85)
@@ -538,6 +560,63 @@ struct MacroBreakdown: View {
                     .accessibilityElement(children: .combine)
                 }
             }
+        }
+    }
+}
+
+// MARK: - Empty states
+
+/// One quiet line where a section has nothing to show yet.
+struct EmptyNote: View {
+    let text: String
+
+    init(_ text: String) {
+        self.text = text
+    }
+
+    var body: some View {
+        Text(text)
+            .foregroundStyle(Theme.secondary)
+            .lineLimit(nil)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 6)
+    }
+}
+
+/// Shown at the top of Today while Apple Health is not supplying anything.
+struct HealthNotice: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        switch model.healthState {
+        case .unavailable:
+            notice("Apple Health is not available on this device", "FitCheck Today reads everything it shows from Apple Health.")
+        case .notAsked:
+            notice("Connect Apple Health", "Weight, food, steps and workouts are read from Apple Health. Nothing is written to it.") {
+                Button("Allow access") { Task { await model.connectHealth() } }
+                    .buttonStyle(FilledButtonStyle())
+            }
+        case .ready where model.data.isEmpty:
+            notice("Nothing from Apple Health yet",
+                   "If you turned access off, switch it on in the Health app under Sharing › Apps › Fitcheck. Otherwise this fills in as you log.")
+        case .loading, .ready:
+            EmptyView()
+        }
+    }
+
+    private func notice(_ title: String, _ detail: String) -> some View {
+        notice(title, detail) { EmptyView() }
+    }
+
+    private func notice(_ title: String, _ detail: String, @ViewBuilder action: () -> some View) -> some View {
+        ReportSection(spacing: 6) {
+            Text(title).fontWeight(.semibold)
+            Text(detail)
+                .foregroundStyle(Theme.secondary)
+                .lineLimit(nil)
+                .fixedSize(horizontal: false, vertical: true)
+            action().padding(.top, 6)
         }
     }
 }

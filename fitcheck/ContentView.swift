@@ -2,16 +2,17 @@ import SwiftUI
 
 /// Screens reached by pushing onto a tab's stack.
 enum Route: Hashable {
-    case settings, profile, integrations, hevy, renpho, dexa, setup
+    case settings, profile, integrations, setup
     case plan(liftID: String)
 }
 
 struct ContentView: View {
     @AppStorage("didSetUp") private var didSetUp = false
+    @Environment(AppModel.self) private var model
 
     var body: some View {
         Group {
-            if didSetUp {
+            if didSetUp || model.isDemo {
                 MainTabs()
             } else {
                 NavigationStack {
@@ -66,9 +67,6 @@ private extension View {
             case .settings: SettingsView().hidesTabBar()
             case .profile: ProfileView().hidesTabBar()
             case .integrations: IntegrationsView().hidesTabBar()
-            case .hevy: HevyView().hidesTabBar()
-            case .renpho: RenphoView().hidesTabBar()
-            case .dexa: DexaView().hidesTabBar()
             case .setup: SetupView(onContinue: onSetupDone).hidesTabBar()
             case .plan(let liftID): PlanView(liftID: liftID)
             }
@@ -89,5 +87,5 @@ private extension View {
 }
 
 #Preview {
-    ContentView()
+    ContentView().environment(AppModel.preview)
 }

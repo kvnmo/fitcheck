@@ -2,7 +2,8 @@ import SwiftUI
 
 /// Week-by-week progression editor for the big three lifts.
 struct PlanView: View {
-    private let lifts = SampleData.lifts
+    @Environment(AppModel.self) private var model
+    private var lifts: [Lift] { model.data.lifts }
 
     @State private var liftID: String
     /// Edited plans by lift; lifts without an entry show the suggested plan.
@@ -198,5 +199,5 @@ struct PlanView: View {
 }
 
 #Preview {
-    NavigationStack { PlanView(liftID: "Bench") }
+    NavigationStack { PlanView(liftID: "Bench") }.environment(AppModel.preview)
 }

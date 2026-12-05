@@ -3,23 +3,35 @@ import SwiftUI
 struct BodyView: View {
     private enum Source { case dexa, scale }
 
-    private let body_ = SampleData.body
+    @Environment(AppModel.self) private var model
+    private var data: ReportData { model.data }
+
     /// Which reading leads on the scales: the quarterly DEXA scan or the latest weigh-in.
     @State private var reading = Source.dexa
+    /// Without a scan there is only the weigh-in to show.
+    private var leading: Source { data.dexa == nil ? .scale : reading }
 
     var body: some View {
         ReportScreen {
-            ScreenHeader(title: "Body", subtitle: SampleData.scaleDateLabel)
+            ScreenHeader(title: "Body", subtitle: data.scaleDateLabel)
         } content: {
-            source
-            weight
-            scales
-            ReportSection {
-                StatRow(stats: SampleData.bodyStats.map {
-                    Stat(value: $0.value, label: $0.label, valueFont: .stat15, labelFont: .caption11)
-                })
+            if let body_ = data.body {
+                if data.dexa != nil { source }
+                weight(body_)
+                scales(body_)
+                if !data.bodyStats.isEmpty {
+                    ReportSection {
+                        StatRow(stats: data.bodyStats.map {
+                            Stat(value: $0.value, label: $0.label, valueFont: .stat15, labelFont: .caption11)
+                        })
+                    }
+                }
+                if !data.segments.isEmpty { segments }
+            } else {
+                ReportSection {
+                    EmptyNote("No weigh-ins in Apple Health yet. Body fat and muscle need a smart scale that writes to Health.")
+                }
             }
-            segments
         }
     }
 
@@ -29,58 +41,74 @@ struct BodyView: View {
                             segmentWidth: 81, boldSelection: true)
                 .accessibilityLabel("Source")
             Spacer()
-            Text(reading == .dexa ? "BodySpec · Nov · every 3 mo" : "latest weigh-in · \(SampleData.scaleDateLabel)")
+            Text(reading == .dexa ? (data.dexa?.label ?? "") : "latest weigh-in · \(data.scaleDateLabel ?? "")")
                 .foregroundStyle(Theme.secondary)
         }
         .padding(.horizontal, 16)
     }
 
-    private var weight: some View {
+    private func weight(_ body_: BodyComposition) -> some View {
         ReportSection(spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 0) {
                 Text(Format.one(body_.weight)).font(.hero34)
                 Text(" kg").font(.system(size: 15))
             }
             .frame(height: 40)
-            CompositionBar(body_, start: SampleData.startWeight, goal: SampleData.goalWeight)
+            if let goal = data.goalWeight {
+                CompositionBar(body_, start: data.startWeight ?? body_.weight, goal: goal)
+            }
         }
     }
 
     // MARK: Scales
 
-    private var scales: some View {
+    private func scales(_ body_: BodyComposition) -> some View {
         ReportSection(spacing: 16) {
-            scale(title: "Body fat", detail: nil, dexa: true, reading: "scale \(Format.one(body_.bodyFatPercent)) %") {
-                ScaleBar(
-                    domain: 5.5...35.5, thresholds: [14, 18, 25],
-                    colors: [Theme.bandGood, Theme.bandGood, Theme.bandNeutral, Theme.bandWarn],
-                    names: ["athlete", "fit", "average", "high"],
-                    markers: [.init(kind: .goal, value: SampleData.goalBodyFat),
-                              .init(kind: .secondary, value: body_.bodyFatPercent)]
-                )
+            if let bodyFat = body_.bodyFatPercent {
+                scale(title: "Body fat", detail: nil, dexa: data.dexa.map { $0.bodyFatPercent.map { "\(Format.one($0)) %" } },
+                      reading: "\(Format.one(bodyFat)) %") {
+                    ScaleBar(
+                        domain: 5.5...35.5, thresholds: [14, 18, 25],
+                        colors: [Theme.bandGood, Theme.bandGood, Theme.bandNeutral, Theme.bandWarn],
+                        names: ["athlete", "fit", "average", "high"],
+                        markers: (data.goalBodyFat.map { [.init(kind: .goal, value: $0)] } ?? [])
+                            + (data.dexa?.bodyFatPercent.map { [.init(kind: .primary, value: $0)] } ?? [])
+                            + [.init(kind: .secondary, value: bodyFat)]
+                    )
+                }
             }
-            scale(title: "BMI", detail: nil, dexa: false, reading: Format.one(body_.bmi)) {
-                ScaleBar(
-                    domain: 15...35, thresholds: [18.5, 25, 30],
-                    colors: [Theme.bandWarn, Theme.bandGood, Theme.bandWarn, Theme.bandBad],
-                    names: ["under", "healthy", "over", "30+"],
-                    markers: [.init(kind: .goal, value: SampleData.goalBMI),
-                              .init(kind: .secondary, value: body_.bmi)]
-                )
+            if let bmi = body_.bmi {
+                scale(title: "BMI", detail: nil, dexa: nil, reading: Format.one(bmi)) {
+                    ScaleBar(
+                        domain: 15...35, thresholds: [18.5, 25, 30],
+                        colors: [Theme.bandWarn, Theme.bandGood, Theme.bandWarn, Theme.bandBad],
+                        names: ["under", "healthy", "over", "30+"],
+                        markers: (data.goalBMI.map { [.init(kind: .goal, value: $0)] } ?? [])
+                            + [.init(kind: .secondary, value: bmi)]
+                    )
+                }
             }
-            scale(title: "Muscle · FFMI", detail: "\(Format.one(body_.muscle)) kg", dexa: true,
-                  reading: "scale \(Format.one(body_.ffmi))") {
-                ScaleBar(
-                    domain: 16...26, thresholds: [18, 20, 22],
-                    colors: [Theme.bandWarn, Theme.bandNeutral, Theme.bandGood, Theme.bandGood],
-                    names: ["below avg", "average", "above avg", "high"],
-                    markers: [.init(kind: .secondary, value: body_.ffmi)]
-                )
+            if let ffmi = body_.ffmi, let muscle = body_.muscle {
+                scale(title: body_.bone == nil ? "Lean mass · FFMI" : "Muscle · FFMI", detail: "\(Format.one(muscle)) kg",
+                      dexa: data.dexa.map { $0.ffmi.map(Format.one) }, reading: Format.one(ffmi)) {
+                    ScaleBar(
+                        domain: 16...26, thresholds: [18, 20, 22],
+                        colors: [Theme.bandWarn, Theme.bandNeutral, Theme.bandGood, Theme.bandGood],
+                        names: ["below avg", "average", "above avg", "high"],
+                        markers: (data.dexa?.ffmi.map { [.init(kind: .primary, value: $0)] } ?? [])
+                            + [.init(kind: .secondary, value: ffmi)]
+                    )
+                }
+            }
+            if body_.bodyFatPercent == nil {
+                EmptyNote(body_.bmi == nil
+                          ? "Add your height in Settings to see BMI. Body fat and muscle need a smart scale that writes to Apple Health."
+                          : "Body fat and muscle need a smart scale that writes to Apple Health.")
             }
             HStack(spacing: 14) {
-                LegendItem(swatch: .triangle, text: "DEXA · Nov")
-                LegendItem(swatch: .ring, text: "scale · \(SampleData.scaleDateLabel)")
-                LegendItem(swatch: .tick, text: "goal")
+                if let dexa = data.dexa { LegendItem(swatch: .triangle, text: dexa.legend) }
+                LegendItem(swatch: .ring, text: "scale · \(data.scaleDateLabel ?? "")")
+                if data.goalBodyFat != nil || data.goalBMI != nil { LegendItem(swatch: .tick, text: "goal") }
             }
             .font(.caption11)
             .foregroundStyle(Theme.secondary)
@@ -88,20 +116,22 @@ struct BodyView: View {
         }
     }
 
-    /// `dexa` rows show both sources; the one picked in the switch leads and the other is a footnote.
-    private func scale(title: String, detail: String?, dexa: Bool, reading: String,
+    /// A row with a `dexa` value shows both sources: the one picked in the switch leads and the
+    /// other is a footnote. `dexa` is nil for rows a scan does not measure, and holds nil when
+    /// there is a scan whose value has not been entered.
+    private func scale(title: String, detail: String?, dexa: String??, reading: String,
                        @ViewBuilder bar: () -> some View) -> some View {
         VStack(spacing: 4) {
             HStack(spacing: 0) {
                 Text(title)
                 if let detail { Text(" \(detail)").foregroundStyle(Theme.secondary) }
                 Spacer()
-                if dexa, self.reading == .scale {
-                    Text(reading.replacingOccurrences(of: "scale ", with: "")).fontWeight(.semibold)
-                    Text(" · DEXA —").foregroundStyle(Theme.secondary)
-                } else if dexa {
-                    Text("DEXA —").fontWeight(.semibold)
-                    Text(" · \(reading)").foregroundStyle(Theme.secondary)
+                if let dexa, leading == .scale {
+                    Text(reading).fontWeight(.semibold)
+                    Text(" · DEXA \(dexa ?? "—")").foregroundStyle(Theme.secondary)
+                } else if let dexa {
+                    Text("DEXA \(dexa ?? "—")").fontWeight(.semibold)
+                    Text(" · scale \(reading)").foregroundStyle(Theme.secondary)
                 } else {
                     Text(reading).fontWeight(.semibold)
                 }
@@ -116,10 +146,10 @@ struct BodyView: View {
 
     private var segments: some View {
         ReportSection {
-            SectionTitle("By segment", trailing: SampleData.segmentsDateLabel)
+            SectionTitle("By segment", trailing: data.segmentsDateLabel)
             HStack(spacing: 0) {
-                BodyFigure(segments: SampleData.segments, measure: .fat).frame(maxWidth: .infinity)
-                BodyFigure(segments: SampleData.segments, measure: .muscle).frame(maxWidth: .infinity)
+                BodyFigure(segments: data.segments, measure: .fat).frame(maxWidth: .infinity)
+                BodyFigure(segments: data.segments, measure: .muscle).frame(maxWidth: .infinity)
             }
             VStack(spacing: 0) {
                 segmentRow(label: "") {
@@ -139,7 +169,7 @@ struct BodyView: View {
             .foregroundStyle(Theme.secondary)
             .padding(.bottom, -8)
             VStack(spacing: 0) {
-                ForEach(SampleData.segments) { segment in
+                ForEach(data.segments) { segment in
                     segmentRow(label: segment.id) {
                         MiniScale(colors: [Theme.bandGood, Theme.bandNeutral, Theme.bandWarn], position: segment.fatPosition)
                     } fatValue: {
@@ -200,5 +230,5 @@ private struct MiniScale: View {
 }
 
 #Preview {
-    BodyView()
+    BodyView().environment(AppModel.preview)
 }

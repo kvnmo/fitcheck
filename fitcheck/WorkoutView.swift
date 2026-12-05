@@ -1,36 +1,47 @@
 import SwiftUI
 
 struct WorkoutView: View {
-    private let lifts = SampleData.lifts
+    @Environment(AppModel.self) private var model
+    private var data: ReportData { model.data }
+    private var lifts: [Lift] { data.lifts }
 
     private var bigThreeTotal: Int { lifts.map(\.estimatedMax).reduce(0, +) }
 
     private func bodyweightMultiple(_ lb: Int) -> String {
-        String(format: "%.2f×", Double(lb) / SampleData.bodyweightLb)
+        guard let bodyweight = data.bodyweightLb, bodyweight > 0 else { return "—" }
+        return String(format: "%.2f×", Double(lb) / bodyweight)
     }
 
     var body: some View {
         ReportScreen {
-            ScreenHeader(title: "Workout", subtitle: SampleData.todayLabel)
+            ScreenHeader(title: "Workout", subtitle: data.todayLabel)
         } content: {
             summary
-            ForEach(lifts) { liftSection($0) }
-            suggestedPlan
-            otherLifts
+            if lifts.isEmpty {
+                ReportSection(spacing: 6) {
+                    Text("Lifts").fontWeight(.semibold)
+                    EmptyNote("Apple Health records that you trained, but not what you lifted. One-rep maxes, strength levels and plans need a training log, which this version does not read yet.")
+                }
+            } else {
+                ForEach(lifts) { liftSection($0) }
+                suggestedPlan
+            }
+            if !data.accessoryLifts.isEmpty { otherLifts }
         }
     }
 
     private var summary: some View {
         HStack(alignment: .bottom) {
-            StatRow(stats: [
+            StatRow(stats: (lifts.isEmpty ? [] : [
                 Stat(value: "\(bigThreeTotal) lb", label: "big 3 total"),
                 Stat(value: bodyweightMultiple(bigThreeTotal), label: "bodyweight"),
-                Stat(value: "\(SampleData.sessionsThisMonth.count)", label: "sessions \(SampleData.sessionsThisMonth.month)"),
-                Stat(value: "\(SampleData.sessionsThisWeek)", label: "this week"),
+            ]) + [
+                Stat(value: "\(data.sessionsThisMonth.count)", label: "sessions \(data.sessionsThisMonth.month)"),
+                Stat(value: "\(data.sessionsThisWeek)", label: "this week"),
             ], columns: 2)
             .frame(width: 176)
             Spacer(minLength: 8)
-            SessionBars(weeks: SampleData.weeklySessions)
+            SessionBars(weeks: data.weeklySessions)
                 .frame(width: 156, height: 92, alignment: .bottom)
         }
         .card()
@@ -50,7 +61,7 @@ struct WorkoutView: View {
                 domain: lift.scale, thresholds: lift.thresholds, colors: Theme.strengthRamp, names: Lift.levels,
                 markers: [.init(kind: .primary, value: Double(lift.estimatedMax))]
             )
-            LiftTrendChart(lift: lift, axis: SampleData.liftChartLabels)
+            LiftTrendChart(lift: lift, axis: data.liftChartLabels)
             HStack(spacing: 0) {
                 Text("top set ").foregroundStyle(Theme.secondary)
                 Text(lift.topSet)
@@ -103,7 +114,7 @@ struct WorkoutView: View {
                     .font(.caption11)
                     .foregroundStyle(Theme.secondary)
                     .frame(height: 28)
-                ForEach(SampleData.accessoryLifts) { lift in
+                ForEach(data.accessoryLifts) { lift in
                     accessoryRow(lift.id, lift.bestSet, "\(lift.estimatedMax)", lift.next, boldLast: true)
                         .frame(height: 32)
                         .rule(.top, color: Theme.rule)
@@ -125,5 +136,5 @@ struct WorkoutView: View {
 }
 
 #Preview {
-    NavigationStack { WorkoutView() }
+    NavigationStack { WorkoutView() }.environment(AppModel.preview)
 }

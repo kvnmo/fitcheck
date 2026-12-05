@@ -4,8 +4,12 @@ import SwiftUI
 struct SetupView: View {
     let onContinue: () -> Void
 
-    @AppStorage("healthAllowed") private var healthAllowed = false
+    @Environment(AppModel.self) private var model
 
+    /// Apple Health has been asked, or cannot be asked on this device.
+    private var healthAllowed: Bool { model.healthWasAsked || model.healthState == .unavailable }
+    private var hasGoal: Bool { model.goals.goalWeight != nil }
+    private var canContinue: Bool { healthAllowed && hasGoal }
     private var restColor: Color { healthAllowed ? Theme.ink : Theme.muted }
 
     var body: some View {
@@ -22,12 +26,12 @@ struct SetupView: View {
                     checkbox(filled: healthAllowed, color: Theme.ink)
                     VStack(alignment: .leading, spacing: 0) {
                         Text("Apple Health").fontWeight(.semibold)
-                        Text("required").font(.caption11).foregroundStyle(Theme.secondary)
+                        Text(model.healthState == .unavailable ? "not available on this device" : "required · read only")
+                            .font(.caption11).foregroundStyle(Theme.secondary)
                     }
                     Spacer()
-                    // Stands in for the HealthKit authorization request.
-                    Button { healthAllowed.toggle() } label: {
-                        Text(healthAllowed ? "Allowed" : "Allow")
+                    Button { Task { await model.connectHealth() } } label: {
+                        Text(healthAllowed ? "Asked" : "Allow")
                             .fontWeight(.semibold)
                             .foregroundStyle(healthAllowed ? Theme.secondary : Theme.paper)
                             .frame(width: 88, height: Theme.tapTarget)
@@ -35,15 +39,12 @@ struct SetupView: View {
                             .glassCapsule(tint: healthAllowed ? nil : Theme.ink)
                     }
                     .buttonStyle(.plain)
+                    .disabled(healthAllowed)
                 }
                 .padding(.horizontal, 12)
                 .frame(height: 60)
 
-                step("Profile", note: "height · date of birth · sex", route: .profile)
-                step("Goals", note: "start · goal weight", route: .profile)
-                step("Hevy", note: "optional", route: .hevy)
-                step("Renpho CSV", note: "optional", route: .renpho)
-                step("BodySpec DEXA", note: "optional", route: .dexa)
+                step("Goals", note: hasGoal ? "goal weight set" : "goal weight · required", done: hasGoal, route: .profile)
             }
             .padding(.horizontal, Theme.gutter)
 
@@ -52,14 +53,14 @@ struct SetupView: View {
             Button(action: onContinue) {
                 Text("Continue")
                     .fontWeight(.semibold)
-                    .foregroundStyle(healthAllowed ? Theme.paper : Theme.muted)
+                    .foregroundStyle(canContinue ? Theme.paper : Theme.muted)
                     .frame(maxWidth: .infinity)
                     .frame(height: 50)
                     .contentShape(Capsule())
-                    .glassCapsule(tint: healthAllowed ? Theme.ink : nil, interactive: healthAllowed)
+                    .glassCapsule(tint: canContinue ? Theme.ink : nil, interactive: canContinue)
             }
             .buttonStyle(.plain)
-            .disabled(!healthAllowed)
+            .disabled(!canContinue)
             .padding(.horizontal, Theme.gutter)
             .padding(.top, 16)
             .padding(.bottom, 32)
@@ -76,10 +77,10 @@ struct SetupView: View {
             .accessibilityHidden(true)
     }
 
-    private func step(_ title: String, note: String, route: Route) -> some View {
+    private func step(_ title: String, note: String, done: Bool, route: Route) -> some View {
         NavigationLink(value: route) {
             HStack(spacing: 12) {
-                checkbox(filled: false, color: restColor)
+                checkbox(filled: done, color: restColor)
                 Text(title)
                 Spacer()
                 HStack(spacing: 8) {
@@ -98,5 +99,5 @@ struct SetupView: View {
 }
 
 #Preview {
-    NavigationStack { SetupView {} }
+    NavigationStack { SetupView {} }.environment(AppModel.preview)
 }

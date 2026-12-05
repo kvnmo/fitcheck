@@ -46,7 +46,7 @@ struct WeightAreaChart: View {
     /// x is 0...1 across the plot.
     let weight: [SeriesPoint]
     let lean: [SeriesPoint]
-    let goal: Double
+    var goal: Double?
     /// Space left of the plot, matching a table's label column.
     var leading: CGFloat = 0
     var trailing: CGFloat = 0
@@ -56,14 +56,24 @@ struct WeightAreaChart: View {
     let summary: String
 
     private let height: CGFloat = 180
-    private let pointsPerKg: CGFloat = 5.93
-    private let goalY: CGFloat = 70
     private let floorY: CGFloat = 170
-
-    private func y(_ kg: Double) -> CGFloat { goalY - (kg - goal) * pointsPerKg }
+    /// The heaviest value sits here, leaving room for its label.
+    private let topY: CGFloat = 24
+    /// The lightest value sits here: the lean line, or the weight line when lean is unknown.
+    private let bottomY: CGFloat = 143
 
     var body: some View {
         Canvas { context, size in
+            // Fit the scale to what is drawn. With a lean line the chart runs from the heaviest
+            // weight down to the lightest lean mass; without one, down to the lightest weight.
+            let tops = weight.map(\.y) + (goal.map { [$0] } ?? [])
+            let lows = lean.isEmpty ? tops : lean.map(\.y)
+            let high = tops.max() ?? 0
+            let lightest = min(lows.min() ?? high, high - 1)
+            let pointsPerKg = (bottomY - topY) / (high - lightest)
+            func y(_ kg: Double) -> CGFloat { topY + (high - kg) * pointsPerKg }
+            let goalY = goal.map(y)
+
             let plot = CGRect(x: leading, y: 0, width: size.width - leading - trailing, height: height)
             let inset: CGFloat = columns ? 0 : 5
             func point(_ p: SeriesPoint) -> CGPoint {
@@ -71,14 +81,15 @@ struct WeightAreaChart: View {
             }
             let weightLine = weight.map(point)
             let leanLine = lean.map(point)
-            guard let lastWeight = weightLine.last, !leanLine.isEmpty else { return }
+            guard let lastWeight = weightLine.last else { return }
 
             func runOut(_ line: [CGPoint]) -> [CGPoint] {
                 guard columns, let first = line.first, let last = line.last else { return line }
                 return [CGPoint(x: plot.minX, y: first.y)] + line + [CGPoint(x: plot.maxX, y: last.y)]
             }
             let weightEdge = runOut(weightLine)
-            let leanEdge = runOut(leanLine)
+            // Without lean mass the whole area under the weight line is one tone.
+            let leanEdge = runOut(leanLine.isEmpty ? weightLine : leanLine)
             let leftX = leanEdge[0].x
 
             // Muscle + bone, down to a torn edge: the axis does not start at zero.
@@ -93,23 +104,25 @@ struct WeightAreaChart: View {
             torn.append(CGPoint(x: leftX, y: low ? floorY + 4 : floorY))
             var leanArea = polyline(leanEdge + torn)
             leanArea.closeSubpath()
-            context.fill(leanArea, with: .color(Theme.fillMid))
+            context.fill(leanArea, with: .color(leanLine.isEmpty ? Theme.fillLight : Theme.fillMid))
 
             var fatArea = polyline(weightEdge + leanEdge.reversed())
             fatArea.closeSubpath()
             context.fill(fatArea, with: .color(Theme.fillLight))
 
             // Goal
-            let goalStart = columns ? plot.minX : plot.minX + inset
-            context.line(from: CGPoint(x: goalStart, y: goalY), to: CGPoint(x: plot.maxX - inset, y: goalY), dash: [2, 4])
-            if leading >= 48 {
-                context.label("goal \(Format.one(goal))", at: CGPoint(x: 2, y: goalY + 4), anchor: .bottomLeading, color: Theme.secondary)
-            } else {
-                context.label("goal \(Format.one(goal))", at: CGPoint(x: plot.minX + 4 + (columns ? 0 : 4), y: goalY + 14),
-                              anchor: .bottomLeading, color: Theme.secondary)
+            if let goal, let goalY {
+                let goalStart = columns ? plot.minX : plot.minX + inset
+                context.line(from: CGPoint(x: goalStart, y: goalY), to: CGPoint(x: plot.maxX - inset, y: goalY), dash: [2, 4])
+                if leading >= 48 {
+                    context.label("goal \(Format.one(goal))", at: CGPoint(x: 2, y: goalY + 4), anchor: .bottomLeading, color: Theme.secondary)
+                } else {
+                    context.label("goal \(Format.one(goal))", at: CGPoint(x: plot.minX + 4 + (columns ? 0 : 4), y: goalY + 14),
+                                  anchor: .bottomLeading, color: Theme.secondary)
+                }
             }
 
-            context.stroke(polyline(leanLine), with: .color(Theme.ink), lineWidth: 1)
+            if !leanLine.isEmpty { context.stroke(polyline(leanLine), with: .color(Theme.ink), lineWidth: 1) }
             context.stroke(polyline(weightLine), with: .color(Theme.ink), style: StrokeStyle(lineWidth: 2, lineJoin: .round))
             if columns {
                 for p in weightLine { context.dot(at: p, radius: 2.5) }
@@ -127,7 +140,12 @@ struct WeightAreaChart: View {
                 labelled = Array(weight.indices)
             case .extremes(let below):
                 lowestBelow = below
-                labelled = Array(Set([0, weight.count - 1, lowest ?? 0, highest ?? 0])).sorted()
+                // The ends are always labelled; a peak or trough is only when it is clear of them.
+                let ends = [0, weight.count - 1]
+                let clear = [lowest, highest].compactMap { $0 }.filter { index in
+                    ends.contains(index) || ends.allSatisfy { abs(weightLine[$0].x - weightLine[index].x) > 44 }
+                }
+                labelled = Array(Set(ends + clear)).sorted()
             }
             for index in labelled {
                 let p = weightLine[index]
@@ -148,8 +166,14 @@ struct WeightAreaChart: View {
                 }
             }
 
-            context.label("fat", at: CGPoint(x: plot.midX, y: 106))
-            context.label("muscle + bone", at: CGPoint(x: plot.midX, y: 159))
+            // Name the two areas where there is room between the lines.
+            if let leanTop = leanLine.map(\.y).min() {
+                let fatFloor = max(weightLine.map(\.y).max() ?? topY, goalY ?? topY)
+                if leanTop - fatFloor >= 28 {
+                    context.label("fat", at: CGPoint(x: plot.midX, y: (leanTop + fatFloor) / 2 + 4))
+                }
+                context.label("muscle + bone", at: CGPoint(x: plot.midX, y: 159))
+            }
         }
         .frame(height: height)
         .accessibilityElement()
@@ -171,9 +195,9 @@ struct WeeklySparkline: View {
     var body: some View {
         VStack(spacing: 2) {
             Canvas { context, size in
-                guard let high = values.max(), let low = values.min(), high > low else { return }
+                guard let high = values.max(), let low = values.min(), values.count > 1 else { return }
                 let points = values.enumerated().map { index, value in
-                    CGPoint(x: x(index, width: size.width), y: 2.2 + (high - value) / (high - low) * 38)
+                    CGPoint(x: x(index, width: size.width), y: 2.2 + (high > low ? (high - value) / (high - low) : 0.5) * 38)
                 }
                 context.stroke(polyline(points), with: .color(Theme.ink), style: StrokeStyle(lineWidth: 2, lineJoin: .round))
                 if let last = points.last, let lastValue = values.last {
@@ -216,7 +240,7 @@ struct WeeklySparkline: View {
 struct CalorieWeekChart: View {
     let days: [DayLog]
     var height: CGFloat = 140
-    /// kcal at the top of the chart.
+    /// kcal at the top of the chart; raised when a day or limit would not fit under it.
     var ceiling: Double = 3500
     var barWidth: CGFloat = 28
     var gutter: CGFloat = 28
@@ -225,7 +249,9 @@ struct CalorieWeekChart: View {
     var body: some View {
         VStack(spacing: 0) {
             Canvas { context, size in
-                let column = (size.width - gutter) / CGFloat(days.count)
+                let tallest = Double(days.map { max($0.eaten ?? 0, $0.limit) }.max() ?? 0)
+                let ceiling = max(ceiling, tallest * 1.1)
+                let column = (size.width - gutter) / CGFloat(max(1, days.count))
                 func top(_ kcal: Int) -> CGFloat { size.height - CGFloat(Double(kcal) / ceiling) * size.height }
 
                 for (index, day) in days.enumerated() {
@@ -322,13 +348,14 @@ struct PeriodCalorieChart: View {
     var barWidth: CGFloat = 18
 
     private let height: CGFloat = 110
-    private let ceiling: Double = 2770
 
     var body: some View {
         VStack(spacing: 0) {
             Canvas { context, size in
+                let tallest = Double(max(limit, periods.compactMap(\.intake).max() ?? 0))
+                let ceiling = max(2770, tallest * 1.3)
                 let plotWidth = size.width - leading - trailing
-                let column = plotWidth / CGFloat(periods.count)
+                let column = plotWidth / CGFloat(max(1, periods.count))
                 func top(_ kcal: Int) -> CGFloat { size.height - CGFloat(Double(kcal) / ceiling) * size.height }
 
                 for (index, period) in periods.enumerated() {
@@ -381,15 +408,18 @@ struct PeriodAxis: View {
 /// Recent weigh-ins and their trend, then a fan of paths down to the goal weight.
 struct ForecastChart: View {
     let weighIns: [SeriesPoint]
-    let trend: (start: Double, end: Double)
+    var trend: (start: Double, end: Double)?
     let startWeight: Double
     let goal: Double
     let paths: [ForecastPath]
     let origin: Date
     let originLabel: String
 
-    private let pointsPerKg: CGFloat = 16.667
-    private let goalY: CGFloat = 141.3
+    /// The lowest weight drawn sits here; that is the goal when losing.
+    private let baseY: CGFloat = 141.3
+    private let topY: CGFloat = 34
+    /// Days ahead the chart always has room for.
+    private let minimumDaysAhead = 56.0
 
     static func daysToGoal(from start: Double, to goal: Double, ratePerWeek: Double) -> Int? {
         guard ratePerWeek < 0, start > goal else { return nil }
@@ -403,24 +433,35 @@ struct ForecastChart: View {
 
     var body: some View {
         Canvas { context, size in
-            let scale = size.width / 350
-            let originX = 100 * scale
-            let perDay = 2.3415 * scale
-            func x(_ day: Double) -> CGFloat { originX + day * perDay }
-            func y(_ kg: Double) -> CGFloat { goalY - (kg - goal) * pointsPerKg }
-
-            // Grid
-            var kg = (goal + 2).rounded()
-            while y(kg) > 30 {
-                context.line(from: CGPoint(x: 4, y: y(kg)), to: CGPoint(x: size.width - 22, y: y(kg)), color: Theme.fillLight)
-                context.label(String(Int(kg)), at: CGPoint(x: size.width, y: y(kg) + 4), anchor: .bottomTrailing, color: Theme.secondary)
-                kg += 2
-            }
-
-            let start = CGPoint(x: originX, y: y(startWeight))
             let ends = paths.compactMap { path in
                 Self.daysToGoal(from: startWeight, to: goal, ratePerWeek: path.ratePerWeek).map { (path, $0) }
             }
+            let firstDay = min(weighIns.map(\.x).min() ?? -42, -7)
+
+            // Fit both axes: back to the first weigh-in and ahead to the slowest path,
+            // from the lightest weight shown up to the heaviest.
+            let originX = size.width * 100 / 350
+            let daysAhead = max(minimumDaysAhead, Double(ends.map(\.1).max() ?? 0))
+            let perDay = min((originX - 6) / -firstDay, (size.width - originX - 8) / daysAhead)
+            let drawn = weighIns.map(\.y) + [startWeight, goal] + (trend.map { [$0.start, $0.end] } ?? [])
+            let low = drawn.min() ?? goal
+            let high = max(drawn.max() ?? goal, low + 1)
+            let pointsPerKg = min(16.667, (baseY - topY) / (high - low))
+            let goalY = baseY - (goal - low) * pointsPerKg
+            func x(_ day: Double) -> CGFloat { originX + day * perDay }
+            func y(_ kg: Double) -> CGFloat { baseY - (kg - low) * pointsPerKg }
+
+            // Grid: at most five lines.
+            let step = [1.0, 2, 5, 10, 20, 50].first { (high - low) / $0 <= 5 } ?? 100
+            var kg = (low / step).rounded(.up) * step
+            if kg - low < step * 0.4 { kg += step }
+            while y(kg) > 24 {
+                context.line(from: CGPoint(x: 4, y: y(kg)), to: CGPoint(x: size.width - 22, y: y(kg)), color: Theme.fillLight)
+                context.label(String(Int(kg)), at: CGPoint(x: size.width, y: y(kg) + 4), anchor: .bottomTrailing, color: Theme.secondary)
+                kg += step
+            }
+
+            let start = CGPoint(x: originX, y: y(startWeight))
             if let fastest = ends.first, let slowest = ends.last {
                 var fan = polyline([start, CGPoint(x: x(Double(fastest.1)), y: goalY), CGPoint(x: x(Double(slowest.1)), y: goalY)])
                 fan.closeSubpath()
@@ -428,7 +469,7 @@ struct ForecastChart: View {
             }
 
             context.line(from: CGPoint(x: 4, y: goalY), to: CGPoint(x: size.width, y: goalY), dash: [2, 4])
-            context.line(from: CGPoint(x: originX, y: 8), to: CGPoint(x: originX, y: goalY), color: Theme.fillMid)
+            context.line(from: CGPoint(x: originX, y: 8), to: CGPoint(x: originX, y: baseY), color: Theme.fillMid)
 
             for (index, end) in ends.enumerated().reversed() {
                 let target = CGPoint(x: x(Double(end.1)), y: goalY)
@@ -437,13 +478,19 @@ struct ForecastChart: View {
                              width: index == 0 ? 2.5 : 1)
             }
 
-            // Trend through the weigh-ins, projected the same distance forward.
-            let firstDay = weighIns.map(\.x).min() ?? -41
-            let slope = (trend.end - trend.start) / -firstDay
-            let trendEnd = CGPoint(x: x(42), y: y(trend.end + slope * 42))
-            context.line(from: CGPoint(x: x(firstDay), y: y(trend.start)), to: CGPoint(x: originX, y: y(trend.end)), width: 1.5)
-            context.line(from: CGPoint(x: originX, y: y(trend.end)), to: trendEnd, width: 1.5, dash: [1, 4])
-            context.label("trend", at: CGPoint(x: trendEnd.x + 5, y: trendEnd.y + 4), anchor: .bottomLeading)
+            // Trend through the weigh-ins, projected forward until it leaves the chart.
+            if let trend {
+                let slope = (trend.end - trend.start) / -firstDay
+                var ahead = min(42, daysAhead * 0.45)
+                if slope != 0 {
+                    let toEdge = slope < 0 ? (low - trend.end) / slope : (high - trend.end) / slope
+                    ahead = min(ahead, max(0, toEdge))
+                }
+                let trendEnd = CGPoint(x: x(ahead), y: y(trend.end + slope * ahead))
+                context.line(from: CGPoint(x: x(firstDay), y: y(trend.start)), to: CGPoint(x: originX, y: y(trend.end)), width: 1.5)
+                context.line(from: CGPoint(x: originX, y: y(trend.end)), to: trendEnd, width: 1.5, dash: [1, 4])
+                context.label("trend", at: CGPoint(x: trendEnd.x + 5, y: trendEnd.y + 4), anchor: .bottomLeading)
+            }
 
             for weighIn in weighIns {
                 context.dot(at: CGPoint(x: x(weighIn.x), y: y(weighIn.y)), radius: 1.6)
@@ -454,7 +501,7 @@ struct ForecastChart: View {
             context.label(originLabel, at: CGPoint(x: originX, y: 160), color: Theme.secondary)
             for (index, end) in ends.enumerated() {
                 let tickX = x(Double(end.1))
-                context.line(from: CGPoint(x: tickX, y: 137), to: CGPoint(x: tickX, y: 146), width: 1.5)
+                context.line(from: CGPoint(x: tickX, y: goalY - 4), to: CGPoint(x: tickX, y: goalY + 5), width: 1.5)
                 let text = Self.dateLabel(origin, days: end.1)
                 if index == ends.count - 1 && ends.count > 1 {
                     context.label(text, at: CGPoint(x: size.width, y: 160), anchor: .bottomTrailing)
@@ -474,7 +521,7 @@ struct ForecastLegend: View {
     let goal: Double
     let paths: [ForecastPath]
     let origin: Date
-    let trendPerWeek: Double
+    var trendPerWeek: Double?
 
     private func rate(_ value: Double) -> String {
         if abs(value) < 0.005 { return "0.0 kg/wk" }
@@ -503,8 +550,10 @@ struct ForecastLegend: View {
                     days.map { ForecastChart.dateLabel(origin, days: $0) } ?? "—",
                     bold: index == 0)
             }
-            row(.dottedLine, "6-week trend", rate((trendPerWeek * 10).rounded() / 10), "—")
-                .rule(.top, color: Theme.rule)
+            if let trendPerWeek {
+                row(.dottedLine, "6-week trend", rate((trendPerWeek * 10).rounded() / 10), "—")
+                    .rule(.top, color: paths.isEmpty ? .clear : Theme.rule)
+            }
         }
     }
 }
@@ -547,12 +596,18 @@ struct SessionBars: View {
     let weeks: [(label: String, count: Int, isCurrent: Bool)]
     var barWidth: CGFloat = 16
     var pointsPerSession: CGFloat = 20
+    /// Tallest a bar may be before all bars are scaled down together.
+    var maxBarHeight: CGFloat = 72
+
+    private var perSession: CGFloat {
+        min(pointsPerSession, maxBarHeight / CGFloat(max(1, weeks.map(\.count).max() ?? 1)))
+    }
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 0) {
             ForEach(weeks, id: \.label) { week in
                 VStack(spacing: 2) {
-                    Theme.ink.frame(width: barWidth, height: max(1, CGFloat(week.count) * pointsPerSession))
+                    Theme.ink.frame(width: barWidth, height: max(1, CGFloat(week.count) * perSession))
                     Text(week.label)
                         .fontWeight(week.isCurrent ? .semibold : .regular)
                         .foregroundStyle(week.isCurrent ? Theme.ink : Theme.secondary)

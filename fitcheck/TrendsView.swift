@@ -14,6 +14,9 @@ struct TrendsView: View {
         case vsGoal, total
     }
 
+    @Environment(AppModel.self) private var model
+    private var data: ReportData { model.data }
+
     @State private var period: Period
     @State private var deltaMode: DeltaMode = .vsGoal
 
@@ -23,8 +26,8 @@ struct TrendsView: View {
 
     private var periodLabel: String {
         switch period {
-        case .daily: SampleData.weekLabel
-        case .weekly: SampleData.weeksLabel
+        case .daily: data.weekLabel
+        case .weekly: data.weeksLabel
         }
     }
 
@@ -72,23 +75,29 @@ struct TrendsView: View {
     // MARK: Daily
 
     @ViewBuilder private var daily: some View {
-        let days = SampleData.week
+        let days = data.week
 
         ReportSection {
             SectionTitle("Weight")
-            WeightAreaChart(
-                weight: SampleData.weightHistory, lean: SampleData.leanHistory, goal: SampleData.goalWeight,
-                summary: "Weight from \(SampleData.historyLabels.first ?? "") to \(SampleData.historyLabels.last ?? "") as a line, with the area under it split into fat on top and muscle plus bone below, and a goal line at \(Format.one(SampleData.goalWeight)) kilograms"
-            )
-            HStack {
-                ForEach(Array(SampleData.historyLabels.enumerated()), id: \.offset) { index, label in
-                    if index > 0 { Spacer() }
-                    Text(label)
+            if data.weightHistory.count > 1 {
+                WeightAreaChart(
+                    weight: data.weightHistory, lean: data.leanHistory, goal: data.goalWeight,
+                    summary: "Weight from \(data.historyLabels.first ?? "") to \(data.historyLabels.last ?? "") as a line"
+                        + (data.leanHistory.isEmpty ? "" : ", with the area under it split into fat on top and muscle plus bone below")
+                        + (data.goalWeight.map { ", and a goal line at \(Format.one($0)) kilograms" } ?? "")
+                )
+                HStack {
+                    ForEach(Array(data.historyLabels.enumerated()), id: \.offset) { index, label in
+                        if index > 0 { Spacer() }
+                        Text(label)
+                    }
                 }
+                .font(.caption11)
+                .foregroundStyle(Theme.secondary)
+                .frame(height: 16)
+            } else {
+                EmptyNote("Weigh in on two different days and your weight history appears here.")
             }
-            .font(.caption11)
-            .foregroundStyle(Theme.secondary)
-            .frame(height: 16)
         }
 
         ReportSection(spacing: 12) {
@@ -111,11 +120,9 @@ struct TrendsView: View {
                 }
             }
             StatRow(stats: [
-                Stat(value: Format.delta(SampleData.weekDelta, spaced: true), label: "under limit so far",
-                     valueColor: Format.deltaColor(SampleData.weekDelta)),
-                Stat(value: Format.delta(SampleData.weekDeltaPerDay, spaced: true), label: "avg per day",
-                     valueColor: Format.deltaColor(SampleData.weekDeltaPerDay)),
-                Stat(value: "\(Format.one(SampleData.predictedWeight)) kg", label: "predicted Sat"),
+                deltaStat(data.weekDelta, under: "under limit so far", over: "over limit so far"),
+                deltaStat(data.weekDeltaPerDay, under: "avg per day", over: "avg per day"),
+                Stat(value: data.predictedWeight.map { "\(Format.one($0)) kg" } ?? "—", label: "predicted Sat"),
             ])
         }
 
@@ -132,6 +139,12 @@ struct TrendsView: View {
         }
 
         forecast
+    }
+
+    /// A calorie difference in green or red, or a dash when nothing is logged.
+    private func deltaStat(_ value: Int?, under: String, over: String) -> Stat {
+        guard let value else { return Stat(value: "—", label: under) }
+        return Stat(value: Format.delta(value, spaced: true), label: value > 0 ? over : under, valueColor: Format.deltaColor(value))
     }
 
     /// Chart legend on the left, the delta switch on the right.
@@ -152,16 +165,25 @@ struct TrendsView: View {
     private var forecast: some View {
         ReportSection {
             SectionTitle("Forecast")
-            ForecastChart(
-                weighIns: SampleData.weighIns, trend: SampleData.trend, startWeight: SampleData.forecastStartWeight,
-                goal: SampleData.goalWeight, paths: SampleData.forecastPaths,
-                origin: SampleData.forecastOrigin, originLabel: SampleData.forecastOriginLabel
-            )
-            ForecastLegend(
-                startWeight: SampleData.forecastStartWeight, goal: SampleData.goalWeight,
-                paths: SampleData.forecastPaths, origin: SampleData.forecastOrigin,
-                trendPerWeek: SampleData.trendPerWeek
-            )
+            if data.forecastStartWeight == nil || data.goalWeight == nil {
+                EmptyNote("The forecast appears once you have a weigh-in and a goal weight.")
+            } else if data.forecastPaths.isEmpty, data.trend == nil {
+                EmptyNote("A forecast needs to know what you burn. It appears once Apple Health has a week of active and resting energy, or two weeks of logged food with regular weigh-ins.")
+            } else if let start = data.forecastStartWeight, let goal = data.goalWeight {
+                ForecastChart(
+                    weighIns: data.weighIns, trend: data.trend, startWeight: start,
+                    goal: goal, paths: data.forecastPaths,
+                    origin: data.forecastOrigin, originLabel: data.forecastOriginLabel
+                )
+                ForecastLegend(
+                    startWeight: start, goal: goal,
+                    paths: data.forecastPaths, origin: data.forecastOrigin,
+                    trendPerWeek: data.trendPerWeek
+                )
+                if data.forecastPaths.isEmpty {
+                    EmptyNote("A forecast needs to know what you burn. It appears once Apple Health has a week of active and resting energy, or two weeks of logged food with regular weigh-ins.")
+                }
+            }
         }
     }
 
@@ -173,7 +195,7 @@ struct TrendsView: View {
         }
         func decimals(_ values: [Double?]) -> [TableCell] {
             values.map { .value($0.map(Format.one)) }
-                + [.value(SampleData.average(values.compactMap { $0 }).map(Format.one), bold: true)]
+                + [.value(ReportData.average(values.compactMap { $0 }).map(Format.one), bold: true)]
         }
         let intake: [TableCell] = days.map { day in
             guard let eaten = day.eaten else { return .empty }
@@ -186,17 +208,17 @@ struct TrendsView: View {
         return [
             TableRow(id: "Weight", cells: decimals(days.map(\.weight)), startsGroup: true),
             TableRow(id: "Body fat", cells: decimals(days.map(\.bodyFat))),
-            TableRow(id: "In", cells: intake + [.value(SampleData.average(days.compactMap(\.eaten)).map(Format.int), bold: true)],
+            TableRow(id: "In", cells: intake + [.value(ReportData.average(days.compactMap(\.eaten)).map(Format.int), bold: true)],
                      startsGroup: true),
-            TableRow(id: "Limit", cells: ints(days.map(\.limit), summary: SampleData.today.limit)),
-            TableRow(id: "Δ", cells: days.map { .delta($0.delta) } + [.delta(SampleData.weekDelta)]),
-            TableRow(id: "Protein g", cells: ints(days.map(\.protein), summary: SampleData.average(days.compactMap(\.protein))),
+            TableRow(id: "Limit", cells: ints(days.map(\.limit), summary: ReportData.average(days.map(\.limit)))),
+            TableRow(id: "Δ", cells: days.map { .delta($0.delta) } + [.delta(data.weekDelta)]),
+            TableRow(id: "Protein g", cells: ints(days.map(\.protein), summary: ReportData.average(days.compactMap(\.protein))),
                      startsGroup: true),
-            TableRow(id: "Carbs g", cells: ints(days.map(\.carbs), summary: SampleData.average(days.compactMap(\.carbs)))),
-            TableRow(id: "Fat g", cells: ints(days.map(\.fat), summary: SampleData.average(days.compactMap(\.fat)))),
-            TableRow(id: "Exercise", cells: ints(exercise, summary: exercise.compactMap { $0 }.reduce(0, +), boldMax: true),
+            TableRow(id: "Carbs g", cells: ints(days.map(\.carbs), summary: ReportData.average(days.compactMap(\.carbs)))),
+            TableRow(id: "Fat g", cells: ints(days.map(\.fat), summary: ReportData.average(days.compactMap(\.fat)))),
+            TableRow(id: "Exercise", cells: ints(exercise, summary: exercise.contains { $0 != nil } ? exercise.compactMap { $0 }.reduce(0, +) : nil, boldMax: true),
                      startsGroup: true),
-            TableRow(id: "Steps", cells: ints(days.map(\.steps), summary: SampleData.average(days.compactMap(\.steps)), boldMax: true)),
+            TableRow(id: "Steps", cells: ints(days.map(\.steps), summary: ReportData.average(days.compactMap(\.steps)), boldMax: true)),
         ]
     }
 
@@ -204,21 +226,27 @@ struct TrendsView: View {
 
     /// The Daily view's sections with weeks in place of days.
     @ViewBuilder private var weekly: some View {
-        let weeks = SampleData.recentWeeks
-        let total = SampleData.recentWeeksAverage
+        let weeks = data.recentWeeks
+        let total = data.recentWeeksAverage
         let labels = weeks.map(\.id)
         let logged = weeks.compactMap(\.delta)
-        let sum = logged.reduce(0, +)
-        let perWeek = SampleData.average(logged) ?? 0
+        let sum = logged.isEmpty ? nil : logged.reduce(0, +)
+        let perWeek = ReportData.average(logged)
+        let weights = columnSeries(weeks, \.weight)
 
         ReportSection {
             SectionTitle("Weight · weekly average")
-            WeightAreaChart(
-                weight: columnSeries(weeks, \.weight), lean: columnSeries(weeks, \.lean), goal: SampleData.goalWeight,
-                leading: 28, columns: true, labels: .all,
-                summary: "Weekly average weight for the \(weeks.count) weeks from \(labels.first ?? ""), with the area under it split into fat and muscle plus bone, and a goal line at \(Format.one(SampleData.goalWeight)) kilograms"
-            )
-            PeriodAxis(labels: labels, leading: 28).frame(height: 16)
+            if weights.isEmpty {
+                EmptyNote("No weigh-ins in the last \(weeks.count) weeks.")
+            } else {
+                WeightAreaChart(
+                    weight: weights, lean: columnSeries(weeks, \.lean), goal: data.goalWeight,
+                    leading: 28, columns: true, labels: .all,
+                    summary: "Weekly average weight for the \(weeks.count) weeks from \(labels.first ?? "")"
+                        + (data.goalWeight.map { ", with a goal line at \(Format.one($0)) kilograms" } ?? "")
+                )
+                PeriodAxis(labels: labels, leading: 28).frame(height: 16)
+            }
         }
 
         ReportSection(spacing: 12) {
@@ -235,11 +263,9 @@ struct TrendsView: View {
                 }
             }
             StatRow(stats: [
-                Stat(value: Format.delta(sum, spaced: true), label: "under limit, \(weeks.count) wk",
-                     valueColor: Format.deltaColor(sum)),
-                Stat(value: Format.delta(perWeek, spaced: true), label: "avg per week",
-                     valueColor: Format.deltaColor(perWeek)),
-                Stat(value: "\(Format.one(SampleData.predictedWeight)) kg", label: "predicted Sat"),
+                deltaStat(sum, under: "under limit, \(weeks.count) wk", over: "over limit, \(weeks.count) wk"),
+                deltaStat(perWeek, under: "avg per week", over: "avg per week"),
+                Stat(value: data.predictedWeight.map { "\(Format.one($0)) kg" } ?? "—", label: "predicted Sat"),
             ])
         }
 
@@ -281,5 +307,5 @@ struct TrendsView: View {
 }
 
 #Preview {
-    TrendsView()
+    TrendsView().environment(AppModel.preview)
 }
